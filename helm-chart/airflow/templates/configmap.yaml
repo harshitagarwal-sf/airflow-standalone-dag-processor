@@ -1,0 +1,46 @@
+{{- if .Values.configmap.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "airflow.fullname" . }}-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "airflow.labels" . | nindent 4 }}
+data:
+  airflow.cfg: |
+    [core]
+    dags_folder = /opt/airflow/dags
+    executor = {{ .Values.executor }}
+    load_examples = False
+    default_timezone = UTC
+    
+    [scheduler]
+    {{- if eq (include "airflow.standaloneDagProcessor.enabled" .) "true" }}
+    standalone_dag_processor = True
+    dag_stale_not_seen_duration = {{ include "airflow.standaloneDagProcessor.dagStaleNotSeenDuration" . }}
+    max_callbacks_per_loop = {{ include "airflow.standaloneDagProcessor.maxCallbacksPerLoop" . }}
+    dag_dir_list_interval = {{ .Values.dagProcessor.dagDirListInterval | default 10 }}
+    {{- else }}
+    standalone_dag_processor = False
+    dag_dir_list_interval = 10
+    {{- end }}
+    
+    [webserver]
+    base_url = http://localhost:8080
+    web_server_port = 8080
+    workers = 4
+    
+    [kubernetes]
+    namespace = {{ .Values.namespace }}
+    worker_container_repository = {{ .Values.images.airflow.repository }}
+    worker_container_tag = {{ .Values.images.airflow.tag }}
+    delete_worker_pods = True
+    # Worker pods get DB/Fernet from pod_template_file (see airflow-*-pod-template ConfigMap)
+    # and optionally from AIRFLOW__KUBERNETES__ENVIRONMENT_VARIABLES__* on the scheduler
+    # DAGs are accessed via serialized DAGs in database
+    
+    [logging]
+    base_log_folder = /opt/airflow/logs
+    remote_logging = False
+    # With KubernetesExecutor, worker pods mount the same logs PVC; webserver reads from base_log_folder (shared volume) when worker pod is gone
+{{- end }}

@@ -1,0 +1,131 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "airflow.fullname" . }}-webserver
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "airflow.labels" . | nindent 4 }}
+    component: webserver
+spec:
+  replicas: {{ .Values.webserver.replicas }}
+  selector:
+    matchLabels:
+      {{- include "airflow.selectorLabels" . | nindent 6 }}
+      component: webserver
+  template:
+    metadata:
+      labels:
+        {{- include "airflow.selectorLabels" . | nindent 8 }}
+        component: webserver
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+      - name: wait-for-db
+        image: postgres:15-alpine
+        command: ['sh', '-c']
+        args:
+        - |
+          until pg_isready -h {{ .Values.database.host | default "postgres-service" }} -p {{ .Values.database.port | default 5432 }} -U {{ .Values.database.user | default "airflow" }}; do
+            echo "Waiting for database to be ready..."
+            sleep 2
+          done
+          echo "Database is ready!"
+      containers:
+      - name: webserver
+        image: {{ include "airflow.image" . }}
+        imagePullPolicy: {{ .Values.images.airflow.pullPolicy }}
+        command: ["airflow"]
+        args: ["webserver"]
+        ports:
+        - name: webserver
+          containerPort: 8080
+          protocol: TCP
+        env:
+        - name: AIRFLOW__CORE__EXECUTOR
+          value: {{ .Values.executor | quote }}
+        - name: AIRFLOW__CORE__SQL_ALCHEMY_CONN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-db-secret
+              key: connection
+        - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-db-secret
+              key: connection
+        - name: AIRFLOW__CORE__FERNET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-fernet-key
+              key: fernet-key
+        volumeMounts:
+        - name: dags
+          mountPath: /opt/airflow/dags
+        - name: logs
+          mountPath: /opt/airflow/logs
+        - name: config
+          mountPath: /opt/airflow/airflow.cfg
+          subPath: airflow.cfg
+        resources:
+          {{- toYaml .Values.webserver.resources | nindent 10 }}
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: dags
+        {{- if .Values.dags.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ include "airflow.fullname" . }}-dags
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      - name: logs
+        {{- if .Values.logs.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ include "airflow.fullname" . }}-logs
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      - name: config
+        configMap:
+          name: {{ include "airflow.fullname" . }}-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "airflow.fullname" . }}-webserver
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "airflow.labels" . | nindent 4 }}
+    component: webserver
+spec:
+  type: {{ .Values.webserver.service.type }}
+  {{- if eq .Values.webserver.service.type "NodePort" }}
+  ports:
+  - port: 8080
+    targetPort: 8080
+    nodePort: {{ .Values.webserver.service.nodePort }}
+    protocol: TCP
+    name: webserver
+  {{- else }}
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: webserver
+  {{- end }}
+  selector:
+    {{- include "airflow.selectorLabels" . | nindent 4 }}
+    component: webserver

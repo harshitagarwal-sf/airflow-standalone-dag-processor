@@ -1,0 +1,26 @@
+Thank you for installing Airflow (standalone DAG processor demo).
+
+{{- if .Values.ingress.enabled }}
+
+You can access the Airflow UI via Ingress:
+
+  Airflow UI:  http{{ if .Values.ingress.web.tls.enabled }}s{{ end }}://{{ .Values.ingress.web.host | default "localhost" }}{{ .Values.ingress.web.path }}
+
+{{- else }}
+
+To access the Airflow UI (same pattern as gridforce-orca when ingress is disabled):
+
+  Port-forward (recommended):
+    kubectl port-forward svc/{{ include "airflow.fullname" . }}-webserver {{ .Values.ports.airflowUI }}:{{ .Values.ports.airflowUI }} -n {{ .Values.namespace }}
+
+  Then open:  http://localhost:{{ .Values.ports.airflowUI }}
+
+  {{- if eq (toString .Values.webserver.service.type) "NodePort" }}
+  NodePort (e.g. on minikube):
+    minikube service -n {{ .Values.namespace }} {{ include "airflow.fullname" . }}-webserver
+  Or:  http://$(minikube ip):{{ .Values.webserver.service.nodePort | default 30080 }}
+  {{- end }}
+
+{{- end }}
+
+Default login: admin / admin (create via airflow users create if needed).

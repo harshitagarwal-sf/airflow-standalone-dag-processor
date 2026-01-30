@@ -1,0 +1,54 @@
+{{- if eq .Values.executor "KubernetesExecutor" }}
+# Pod template for KubernetesExecutor worker pods. Ensures workers get DB connection
+# and Fernet key so they use PostgreSQL instead of falling back to SQLite ("no such table: dag").
+# Mounts dags and logs PVCs so workers see DAG files and write task logs to shared storage (webserver can read after pod is deleted).
+# See: https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/executor/kubernetes.html
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "airflow.fullname" . }}-pod-template
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "airflow.labels" . | nindent 4 }}
+data:
+  worker.yaml: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: placeholder-name
+    spec:
+      restartPolicy: Never
+      volumes:
+        - name: dags
+          persistentVolumeClaim:
+            claimName: {{ include "airflow.fullname" . }}-dags
+        - name: logs
+          persistentVolumeClaim:
+            claimName: {{ include "airflow.fullname" . }}-logs
+      containers:
+        - name: base
+          image: placeholder
+          volumeMounts:
+            - name: dags
+              mountPath: /opt/airflow/dags
+            - name: logs
+              mountPath: /opt/airflow/logs
+          env:
+            - name: AIRFLOW__CORE__EXECUTOR
+              value: {{ .Values.executor | quote }}
+            - name: AIRFLOW__CORE__SQL_ALCHEMY_CONN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.fullname" . }}-db-secret
+                  key: connection
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.fullname" . }}-db-secret
+                  key: connection
+            - name: AIRFLOW__CORE__FERNET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.fullname" . }}-fernet-key
+                  key: fernet-key
+{{- end }}

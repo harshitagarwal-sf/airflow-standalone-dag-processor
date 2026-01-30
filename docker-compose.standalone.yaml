@@ -1,0 +1,55 @@
+# Docker Compose override – Standalone DAG Processor mode
+#
+# Use with the base file to run a separate DAG processor service:
+#   docker-compose -f docker-compose.yaml -f docker-compose.standalone.yaml up -d
+# Or: make compose-up-standalone
+#
+# To stop: docker-compose -f docker-compose.yaml -f docker-compose.standalone.yaml down
+# Or: make compose-down-standalone
+#
+# Anchors from the base file are not available here; scheduler is patched, dag-processor is defined in full.
+
+services:
+  airflow-scheduler:
+    environment:
+      AIRFLOW__SCHEDULER__STANDALONE_DAG_PROCESSOR: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+      airflow-dag-processor:
+        condition: service_healthy
+
+  airflow-dag-processor:
+    image: apache/airflow:2.10.5
+    command: dag-processor
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ''
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth'
+      AIRFLOW__SCHEDULER__STANDALONE_DAG_PROCESSOR: 'true'
+      # Logging: see when DAG processor picks up and serializes DAGs (docker logs airflow-dag-processor)
+      AIRFLOW__LOGGING__LOGGING_LEVEL: 'DEBUG'
+      AIRFLOW__LOGGING__DAG_PROCESSOR_LOG_TARGET: 'stdout'
+      AIRFLOW__LOGGING__DAG_PROCESSOR_MANAGER_LOG_STDOUT: 'true'
+      _PIP_ADDITIONAL_REQUIREMENTS: ''
+    volumes:
+      - ${AIRFLOW_PROJ_DIR:-.}:/opt/airflow
+    user: "${AIRFLOW_UID:-50000}:0"
+    healthcheck:
+      # ps/pgrep fail with "Permission denied" as airflow user; use Airflow CLI instead (no process listing)
+      test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --hostname $(hostname)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully

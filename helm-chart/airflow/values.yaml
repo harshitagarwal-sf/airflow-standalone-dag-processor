@@ -1,0 +1,171 @@
+# Default values for Airflow Helm Chart
+# Analogous to: orca-helm-chart/airflow/values.yaml
+# Simplified for local development
+
+# Global settings
+global:
+  containerRegistryRoot: "apache/airflow"
+
+# Airflow configuration
+airflowVersion: "2.10.5"
+executor: "KubernetesExecutor"  # Options: SequentialExecutor, LocalExecutor, CeleryExecutor, KubernetesExecutor
+
+# Image configuration
+images:
+  airflow:
+    repository: "apache/airflow"
+    tag: "2.10.5"
+    pullPolicy: IfNotPresent
+
+# Namespace
+namespace: airflow
+
+# Ports (used by Service, Ingress, and post-install NOTES)
+ports:
+  airflowUI: 8080
+
+# Ingress configuration (same logic as gridforce-orca / orca-helm-chart)
+# When enabled, Airflow UI is accessible at the configured host/path.
+# When disabled, use port-forward or NodePort (see NOTES after install).
+ingress:
+  enabled: false
+  web:
+    annotations: {}
+    path: /
+    pathType: Prefix
+    host: ""  # e.g. airflow.local or leave empty for default backend
+    tls:
+      enabled: false
+      secretName: ""
+
+# Standalone DAG Processor configuration
+# Following orca-docker pattern: feature flags controlled by single value
+# User-provided configuration must always be respected.
+# 
+# Set enabled: true to automatically provision a separate DAG processor service.
+# This separates DAG file parsing from the scheduler, allowing independent scaling
+# and better resource isolation. When enabled, all necessary configurations are
+# automatically applied to scheduler, configmap, and dag-processor deployment.
+#
+# Usage: helm upgrade --install airflow . --set standaloneDagProcessor.enabled=true
+standaloneDagProcessor:
+  enabled: false  # Default: false (traditional mode). Set to true to enable standalone DAG processor
+  # Configuration values (only used when enabled = true)
+  # These follow orca-docker pattern: default values with fallbacks
+  dagStaleNotSeenDuration: 300  # Seconds before marking DAGs as stale (default: 300)
+  maxCallbacksPerLoop: 100  # Maximum callbacks to process per loop (default: 100)
+
+# Scheduler configuration
+scheduler:
+  replicas: 1
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+
+# DAG Processor configuration
+# Following orca-docker pattern: conditional resource configuration
+# Only used when standaloneDagProcessor.enabled = true
+# User-provided values override defaults
+dagProcessor:
+  replicas: 1  # Number of DAG processor pods (can scale independently from scheduler)
+  resources:
+    requests:
+      cpu: "500m"  # CPU request (adjust based on DAG complexity)
+      memory: "1Gi"  # Memory request
+    limits:
+      cpu: "2"  # CPU limit (DAG parsing can be CPU intensive)
+      memory: "2Gi"  # Memory limit
+  parsingProcesses: 2  # Number of parallel parsing processes (default: 2)
+  subdir: ""  # Optional: specific subdirectory to process (empty = all DAGs)
+  dagDirListInterval: 10  # How often to scan for new DAG files in seconds (default: 10)
+  loggingLevel: "DEBUG"  # DEBUG shows when DAGs are parsed; set to INFO to reduce noise
+
+# Webserver configuration
+webserver:
+  replicas: 1
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+  service:
+    type: NodePort
+    nodePort: 30080
+
+# Database configuration (external PostgreSQL)
+# Use your own credentials: set user/password to match what you provision (e.g. Terraform vars
+# or POSTGRES_USER/POSTGRES_PASSWORD in setup.sh). Or set connectionString to a full URL
+# (useful if the password contains special characters that need URL-encoding).
+database:
+  type: external
+  host: "postgres-service"
+  port: 5432
+  database: "airflow"
+  user: "airflow"
+  # Plain password; must match the user/password used when provisioning Postgres (e.g. Terraform).
+  password: "airflow"
+  # Optional: full connection URL (overrides user/password/host/port/database if set).
+  # Example: "postgresql+psycopg2://myuser:my%40pass@postgres-service:5432/airflow"
+  connectionString: ""
+  # Legacy; not used when password or connectionString is set
+  passwordSecret: "airflow-db-secret"
+  passwordSecretKey: "password"
+
+# Redis configuration (for Celery executor)
+redis:
+  enabled: false  # Not needed for KubernetesExecutor
+  host: "redis-service"
+  port: 6379
+
+# Storage configuration
+storage:
+  type: local  # Options: local, efs, nfs
+  size: 10Gi
+
+# DAGs configuration
+dags:
+  gitSync:
+    enabled: false
+  persistence:
+    enabled: true
+    size: 5Gi
+
+# Logs configuration
+logs:
+  persistence:
+    enabled: true
+    size: 10Gi
+
+# Service account
+serviceAccount:
+  create: true
+  name: airflow
+
+# Security context
+securityContext:
+  runAsUser: 50000
+  runAsGroup: 50000
+  fsGroup: 50000
+
+# DB init (optional Helm hook; setup.sh runs db init via one-off job and sets dbInit.enabled=false)
+dbInit:
+  enabled: false
+
+# ConfigMap configuration
+configmap:
+  enabled: true
+
+# Fernet key for encryption (generate with: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+fernetKey: "CHANGE_ME_GENERATE_NEW_KEY"
+
+# Pod security context
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 50000
+  fsGroup: 50000

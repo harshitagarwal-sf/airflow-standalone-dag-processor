@@ -1,0 +1,71 @@
+# Terraform
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+*.tfplan
+.terraform/
+.terraform.lock.hcl
+
+# Kubernetes
+*.kubeconfig
+
+# Logs
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Airflow
+airflow.db
+airflow.cfg.local
+*.pid
+.airflow/
+# Note: airflow.cfg at repo root is committed so Docker Compose (.:/opt/airflow) and
+# local runs have a default; use airflow.cfg.local for local-only overrides.
+# airflow.db is created at runtime (SQLite) or use Postgres in Docker.
+
+# Docker / Compose
+docker-compose.override.yaml
+.env
+.env.local
+
+# Testing / tooling
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Misc
+*.bak
+*.tmp
+*.temp
+
+# Secrets
+*.pem
+*.key
+secrets/
+
+# docker-compose.yaml and docker-compose.standalone.yaml are version controlled;
+# docker-compose.override.yaml is ignored for local overrides

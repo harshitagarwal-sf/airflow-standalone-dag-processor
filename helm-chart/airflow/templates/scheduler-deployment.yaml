@@ -1,0 +1,149 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "airflow.fullname" . }}-scheduler
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "airflow.labels" . | nindent 4 }}
+    component: scheduler
+spec:
+  replicas: {{ .Values.scheduler.replicas }}
+  selector:
+    matchLabels:
+      {{- include "airflow.selectorLabels" . | nindent 6 }}
+      component: scheduler
+  template:
+    metadata:
+      labels:
+        {{- include "airflow.selectorLabels" . | nindent 8 }}
+        component: scheduler
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+      - name: wait-for-db
+        image: postgres:15-alpine
+        command: ['sh', '-c']
+        args:
+        - |
+          until pg_isready -h {{ .Values.database.host | default "postgres-service" }} -p {{ .Values.database.port | default 5432 }} -U {{ .Values.database.user | default "airflow" }}; do
+            echo "Waiting for database to be ready..."
+            sleep 2
+          done
+          echo "Database is ready!"
+      containers:
+      - name: scheduler
+        image: {{ include "airflow.image" . }}
+        imagePullPolicy: {{ .Values.images.airflow.pullPolicy }}
+        command: ["airflow"]
+        args: ["scheduler"]
+        env:
+        - name: AIRFLOW__CORE__EXECUTOR
+          value: {{ .Values.executor | quote }}
+        - name: AIRFLOW__CORE__SQL_ALCHEMY_CONN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-db-secret
+              key: connection
+        - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-db-secret
+              key: connection
+        - name: AIRFLOW__CORE__FERNET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-fernet-key
+              key: fernet-key
+        {{- if eq .Values.executor "KubernetesExecutor" }}
+        # Pod template ensures worker pods get DB connection and Fernet key (avoids SQLite "no such table: dag")
+        - name: AIRFLOW__KUBERNETES_EXECUTOR__POD_TEMPLATE_FILE
+          value: /opt/airflow/pod_templates/worker.yaml
+        # Fallback: pass env vars to worker pods via config (section [kubernetes], key environment_variables)
+        - name: AIRFLOW__KUBERNETES__ENVIRONMENT_VARIABLES__AIRFLOW__CORE__SQL_ALCHEMY_CONN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-db-secret
+              key: connection
+        - name: AIRFLOW__KUBERNETES__ENVIRONMENT_VARIABLES__AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-db-secret
+              key: connection
+        - name: AIRFLOW__KUBERNETES__ENVIRONMENT_VARIABLES__AIRFLOW__CORE__FERNET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "airflow.fullname" . }}-fernet-key
+              key: fernet-key
+        - name: AIRFLOW__KUBERNETES__ENVIRONMENT_VARIABLES__AIRFLOW__CORE__EXECUTOR
+          value: {{ .Values.executor | quote }}
+        {{- end }}
+        {{- if eq (include "airflow.standaloneDagProcessor.enabled" .) "true" }}
+        - name: AIRFLOW__SCHEDULER__STANDALONE_DAG_PROCESSOR
+          value: "true"
+        - name: AIRFLOW__SCHEDULER__DAG_STALE_NOT_SEEN_DURATION
+          value: {{ include "airflow.standaloneDagProcessor.dagStaleNotSeenDuration" . | quote }}
+        - name: AIRFLOW__SCHEDULER__MAX_CALLBACKS_PER_LOOP
+          value: {{ include "airflow.standaloneDagProcessor.maxCallbacksPerLoop" . | quote }}
+        {{- else }}
+        - name: AIRFLOW__SCHEDULER__STANDALONE_DAG_PROCESSOR
+          value: "false"
+        {{- end }}
+        volumeMounts:
+        - name: dags
+          mountPath: /opt/airflow/dags
+        - name: logs
+          mountPath: /opt/airflow/logs
+        - name: config
+          mountPath: /opt/airflow/airflow.cfg
+          subPath: airflow.cfg
+        {{- if eq .Values.executor "KubernetesExecutor" }}
+        - name: pod-template
+          mountPath: /opt/airflow/pod_templates
+          readOnly: true
+        {{- end }}
+        resources:
+          {{- toYaml .Values.scheduler.resources | nindent 10 }}
+        livenessProbe:
+          exec:
+            command:
+            - /bin/bash
+            - -c
+            - "airflow jobs check --job-type SchedulerJob --hostname $(hostname)"
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          exec:
+            command:
+            - /bin/bash
+            - -c
+            - "airflow jobs check --job-type SchedulerJob --hostname $(hostname)"
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: dags
+        {{- if .Values.dags.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ include "airflow.fullname" . }}-dags
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      - name: logs
+        {{- if .Values.logs.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ include "airflow.fullname" . }}-logs
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      - name: config
+        configMap:
+          name: {{ include "airflow.fullname" . }}-config
+      {{- if eq .Values.executor "KubernetesExecutor" }}
+      - name: pod-template
+        configMap:
+          name: {{ include "airflow.fullname" . }}-pod-template
+      {{- end }}

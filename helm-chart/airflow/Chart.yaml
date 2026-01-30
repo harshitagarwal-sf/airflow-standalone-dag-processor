@@ -1,0 +1,12 @@
+apiVersion: v2
+name: airflow
+description: A Helm chart for Apache Airflow (Standalone Demo)
+type: application
+version: 0.1.0
+appVersion: "2.10.5"
+keywords:
+  - airflow
+  - workflow
+  - scheduler
+maintainers:
+  - name: Airflow Demo Team

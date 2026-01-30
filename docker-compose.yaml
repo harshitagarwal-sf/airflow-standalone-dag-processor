@@ -1,0 +1,130 @@
+# Docker Compose – Airflow (Traditional mode)
+#
+# Traditional mode: scheduler handles both DAG parsing and task scheduling.
+# For standalone DAG processor mode, use:
+#   docker-compose -f docker-compose.yaml -f docker-compose.standalone.yaml up -d
+# Or: make compose-up-standalone
+#
+# See docs/QUICKSTART.md and README.md for details.
+#
+# If you see "500 Internal Server Error" or "injecting event blocked": Docker Desktop
+# or the daemon is failing. Restart Docker Desktop, update it, or try: docker pull postgres:15
+#
+# Executor: LocalExecutor (not KubernetesExecutor). KubernetesExecutor runs only inside
+# a Kubernetes cluster (it creates Pods for each task). Docker Compose runs on a single
+# host with no cluster; use the Helm chart (Kubernetes deployment) for KubernetesExecutor.
+
+x-airflow-common:
+  &airflow-common
+  image: apache/airflow:2.10.5
+  environment:
+    &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth'
+    AIRFLOW__SCHEDULER__STANDALONE_DAG_PROCESSOR: 'false'
+    _PIP_ADDITIONAL_REQUIREMENTS: ''
+  volumes:
+    - ${AIRFLOW_PROJ_DIR:-.}:/opt/airflow
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on:
+    &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob", "--hostname", "$$(hostname)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        # #region agent log
+        LOG="/opt/airflow/.cursor/debug.log"
+        mkdir -p "$$(dirname "$$LOG")"
+        log() { echo "{\"timestamp\":$$(date +%s)000,\"location\":\"airflow-init\",\"message\":\"$$1\",\"data\":$$2,\"sessionId\":\"debug-session\",\"hypothesisId\":\"$$3\"}" >> "$$LOG"; }
+        log "script_start" "{}" "H4"
+        # #endregion
+        if [[ -z "$${AIRFLOW__CORE__FERNET_KEY}" ]]; then
+          # #region agent log
+          log "before_fernet" "{}" "H1"
+          # #endregion
+          export AIRFLOW__CORE__FERNET_KEY=$$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          # #region agent log
+          log "after_fernet" "{}" "H1"
+          # #endregion
+        fi
+        # #region agent log
+        log "before_mkdir_chown" "{}" "H2"
+        # #endregion
+        mkdir -p /opt/airflow/logs /opt/airflow/dags /opt/airflow/plugins
+        chown -R "$${AIRFLOW_UID:-50000}:0" /opt/airflow/logs /opt/airflow/dags /opt/airflow/plugins
+        # #region agent log
+        log "after_mkdir_chown" "{}" "H2"
+        log "before_entrypoint" "{}" "H3"
+        # #endregion
+        exec /entrypoint airflow version
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: 'true'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-airflow}
+      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-airflow}
+      _AIRFLOW_WWW_USER_EMAIL: ${_AIRFLOW_WWW_USER_EMAIL:-airflow@example.com}
+    user: "0:0"
+    volumes:
+      - ${AIRFLOW_PROJ_DIR:-.}:/opt/airflow
+
+volumes:
+  postgres-db-volume:
