@@ -6,7 +6,7 @@ This guide combines quick start and step-by-step instructions to run the Airflow
 
 ## Prerequisites
 
-- **Kubernetes (for K8s deployment):** `kubectl`, `helm` (v3), `terraform`
+- **Kubernetes (for K8s deployment):** A **running Kubernetes cluster** (e.g. [Minikube](https://minikube.sigs.k8s.io/docs/start/), [Kind](https://kind.sigs.k8s.io/), or a cloud cluster). Start Minikube with `minikube start` before using the Kubernetes setup. You also need `kubectl`, `helm` (v3), and `terraform`.
 - **Docker Compose (optional):** `docker`, `docker-compose`
 - **Python 3** with `jinja2` and `pyyaml` (for Terraform/Helm)
 
@@ -108,6 +108,8 @@ docker-compose down -v
 ---
 
 ## Option 2: Kubernetes – One-Command Setup
+
+**Requirement:** Have a Kubernetes cluster running first (e.g. Minikube: `minikube start`; or Kind/cloud cluster). The setup script deploys into this cluster.
 
 From the project root:
 
