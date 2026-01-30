@@ -5,7 +5,7 @@
 #   docker-compose -f docker-compose.yaml -f docker-compose.standalone.yaml up -d
 # Or: make compose-up-standalone
 #
-# See docs/QUICKSTART.md and README.md for details.
+# See docs/GETTING_STARTED.md and README.md for details.
 #
 # If you see "500 Internal Server Error" or "injecting event blocked": Docker Desktop
 # or the daemon is failing. Restart Docker Desktop, update it, or try: docker pull postgres:15

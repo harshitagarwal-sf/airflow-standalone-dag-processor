@@ -49,16 +49,17 @@ airflow_standalone_dag_processor_demo/
 │   └── sample_workflow_dag.py
 │
 ├── docs/                            # Documentation
+│   ├── GETTING_STARTED.md          # Quick start + step-by-step run guide
+│   ├── SETUP.md                    # Detailed Kubernetes setup
+│   ├── ARCHITECTURE.md             # Architecture comparison (production vs demo)
 │   ├── ANALOGY.md                  # Detailed analogy with production
-│   ├── DOCKERFILE_ALIGNMENT.md     # Dockerfile vs orca-docker alignment
-│   └── QUICKSTART.md               # Quick start guide
+│   ├── TROUBLESHOOTING.md           # Troubleshooting guide
+│   └── PROJECT_STRUCTURE.md        # This file
 │
 ├── docker-compose.yaml             # Base Compose file (traditional mode)
 ├── docker-compose.standalone.yaml  # Override for standalone DAG processor
 ├── Makefile                        # Convenience commands
-├── README.md                       # Main documentation
-├── RUN_STEPS.md                    # Step-by-step run guide
-└── PROJECT_STRUCTURE.md            # This file
+└── README.md                       # Project overview and documentation index
 ```
 
 ## Component Mapping
@@ -180,9 +181,12 @@ airflow_standalone_dag_processor_demo/
 **Purpose**: Comprehensive documentation.
 
 **Key Files**:
-- `ANALOGY.md`: Detailed comparison with production
-- `DOCKERFILE_ALIGNMENT.md`: Demo Dockerfile vs orca-docker alignment
-- `QUICKSTART.md`: Quick start guide
+- [GETTING_STARTED.md](GETTING_STARTED.md): Quick start and step-by-step run guide
+- [SETUP.md](SETUP.md): Detailed Kubernetes setup
+- [ARCHITECTURE.md](ARCHITECTURE.md): Architecture comparison (production vs demo)
+- [ANALOGY.md](ANALOGY.md): Detailed comparison with production
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md): Troubleshooting guide
+- [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md): This file
 
 ## File Purpose Summary
 
